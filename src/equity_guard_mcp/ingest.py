@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 from typing import Sequence
 
+from .coingecko_solana import fetch_coingecko_tokenized_stocks
 from .db import write_snapshot
 from .detector import (
     CrossChainConsensus,
@@ -148,15 +149,33 @@ def _fetch_dexscreener_for_query(
 def fetch_live_quotes_for_symbol(
     symbol: str,
     hl_mids: dict[str, float],
+    cg_markets: dict | None = None,
     min_tvl_usd: float = 2_000.0,
 ) -> list[VenueQuote]:
-    """Fetch and deduplicate live multi-chain DEX + 24/7 perp quotes for one stock ticker."""
+    """Fetch and deduplicate live CoinGecko, Solana Onchain, multi-chain DEX, and 24/7 perp quotes."""
     sym = symbol.upper()
-    anchor = hl_mids.get(sym)
+    cg_items = (cg_markets or {}).get(sym) or []
+    cg_anchor = cg_items[0].price_usd if cg_items else None
+    anchor = hl_mids.get(sym) or cg_anchor
     queries = (sym, f"{sym}x", f"{sym}c", f"{sym}on", f"{sym}B")
 
     by_pool: dict[tuple[str, str], VenueQuote] = {}
-    if anchor:
+    if cg_items:
+        top_cg = max(cg_items, key=lambda x: x.market_cap_usd)
+        by_pool[("coingecko", f"cg:{top_cg.coingecko_id}")] = VenueQuote(
+            symbol=sym,
+            raw_symbol=top_cg.raw_symbol,
+            chain="coingecko",
+            venue="coingecko-market-agg",
+            pair_label=f"{top_cg.raw_symbol}/USD",
+            pool_address=f"cg:{top_cg.coingecko_id}",
+            price_usd=top_cg.price_usd,
+            liquidity_usd=max(top_cg.market_cap_usd * 0.05, 500_000.0),
+            volume_24h_usd=top_cg.volume_24h_usd,
+            is_24_7_reference=True,
+        )
+
+    if sym in hl_mids:
         by_pool[("hyperliquid", f"xyz:{sym}")] = VenueQuote(
             symbol=sym,
             raw_symbol=f"xyz:{sym}",
@@ -164,9 +183,9 @@ def fetch_live_quotes_for_symbol(
             venue="hyperliquid-perp",
             pair_label=f"xyz:{sym}/USDC",
             pool_address=f"hl:xyz:{sym}",
-            price_usd=anchor,
+            price_usd=hl_mids[sym],
             liquidity_usd=2_500_000.0,
-            volume_24h_usd=0.0,
+            volume_24h_usd=None,
             is_24_7_reference=True,
         )
 
@@ -203,11 +222,12 @@ def ingest_live_snapshot(
     captured_ts = now_utc.strftime("%Y-%m-%d %H:%M:%S")
 
     hl_mids = fetch_hyperliquid_equity_mids(symbols)
+    cg_markets = fetch_coingecko_tokenized_stocks(symbols)
     results: list[CrossChainConsensus] = []
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
         fut_map = {
-            ex.submit(fetch_live_quotes_for_symbol, sym, hl_mids, min_tvl_usd): sym.upper()
+            ex.submit(fetch_live_quotes_for_symbol, sym, hl_mids, cg_markets, min_tvl_usd): sym.upper()
             for sym in symbols
         }
         for fut in concurrent.futures.as_completed(fut_map):

@@ -1,7 +1,7 @@
 """EquityGuard FastMCP Server & CLI Demo Runner.
 
-Exposes 6 deterministic, non-custodial MCP tools for DeFi AI trading agents,
-Uniswap v4 hook keepers, and Morpho/lending vault risk curators.
+Exposes 7 deterministic, non-custodial MCP tools powered by CoinGecko API,
+Solana Mainnet SPL Token-2022 RPC inspection, and local sub-50ms DuckDB storage.
 """
 
 from __future__ import annotations
@@ -12,23 +12,38 @@ from typing import Any
 
 from fastmcp import FastMCP
 
+from .coingecko_solana import (
+    CANONICAL_SOLANA_XSTOCK_MINTS,
+    COINGECKO_ATTRIBUTION,
+    fetch_coingecko_solana_pools,
+    fetch_coingecko_tokenized_stocks,
+    inspect_solana_mint_onchain,
+)
 from .db import latest_snapshot_id, load_latest_quotes_for_symbol, query_rows
 from .detector import analyze_cross_chain_quotes
 from .hook_sim import EMERGENCY_MAX_FEE_PIPS, quote_volume_fee_pips, run_squeeze_backtest
-from .ingest import DEFAULT_SYMBOLS, fetch_hyperliquid_equity_mids, fetch_live_quotes_for_symbol, ingest_live_snapshot
+from .ingest import (
+    DEFAULT_SYMBOLS,
+    fetch_hyperliquid_equity_mids,
+    fetch_live_quotes_for_symbol,
+    ingest_live_snapshot,
+)
 from .session import classify_us_equity_session
 
 mcp = FastMCP(
     "equity-guard-mcp",
-    version="0.1.0",
+    version="0.2.0",
     instructions=(
-        "Cross-chain tokenized US equity manipulation & weekend dislocation guardrail MCP server. "
-        "Before buying, selling, or lending against any on-chain stock token (NVDA, TSLA, AAPL, "
-        "GOOGL, AMZN, META, COIN, MSTR, HIMS), call `check_equity_trade_safety` or "
-        "`get_cross_chain_book` to detect single-chain weekend squeezes, avoid manipulated pools, "
-        "reroute to fair-priced chains, and compute Uniswap v4 VolumeFeeHook + Morpho lending guards."
+        "Solana & cross-chain tokenized US equity manipulation, fake-TVL, and weekend oracle-freeze "
+        "guardrail MCP server powered by CoinGecko API + Solana Mainnet Token-2022 RPC + local DuckDB. "
+        "Before buying, selling, or lending against any tokenized stock (NVDAx, TSLAx, AAPLx, COINx, "
+        "MSTRx, HIMS, GOOGL, AMZN, META), call `audit_solana_tokenized_stock` or `check_equity_trade_safety`."
     ),
 )
+
+
+def _with_attribution(markdown_body: str) -> str:
+    return f"{markdown_body}\n\n---\n*{COINGECKO_ATTRIBUTION}*"
 
 
 def _get_or_fetch_quotes(symbol: str):
@@ -37,14 +52,106 @@ def _get_or_fetch_quotes(symbol: str):
     if quotes:
         return quotes
     hl = fetch_hyperliquid_equity_mids((sym,))
-    return fetch_live_quotes_for_symbol(sym, hl, min_tvl_usd=2_000.0)
+    cg = fetch_coingecko_tokenized_stocks((sym,))
+    return fetch_live_quotes_for_symbol(sym, hl, cg, min_tvl_usd=2_000.0)
+
+
+@mcp.tool()
+def audit_solana_tokenized_stock(
+    symbol: str = "NVDA",
+    trade_amount_usd: float = 5_000.0,
+) -> str:
+    """Solana-first due diligence & trade guardrail: compares Solana DEX pools (Raydium/Orca/Meteora) against CoinGecko tokenized-stock benchmarks and verifies the Solana Token-2022 RWA mint on-chain via Solana Mainnet RPC."""
+    sym = symbol.strip().upper()
+    sess = classify_us_equity_session()
+
+    cg_map = fetch_coingecko_tokenized_stocks((sym,))
+    cg_list = cg_map.get(sym) or []
+    sol_pools, mint_map = fetch_coingecko_solana_pools(sym, min_tvl_usd=1_000.0)
+    all_quotes = _get_or_fetch_quotes(sym)
+
+    lines = [
+        f"## Solana Tokenized-Stock Guardrail & CoinGecko Audit: `{sym}`",
+        f"- **US Equity Session**: `{sess.session_name}` (`{sess.oracle_freeze_risk}`)",
+    ]
+
+    if cg_list:
+        top = max(cg_list, key=lambda x: x.market_cap_usd)
+        lines.append(
+            f"- **CoinGecko Global Tokenized-Stock Benchmark (`{top.coingecko_id}`)**: "
+            f"**${top.price_usd:,.2f}** (Market Cap `${top.market_cap_usd:,.0f}`, "
+            f"24h Vol `${top.volume_24h_usd:,.0f}`, 24h Change `{top.change_24h_pct:+.2f}%`)"
+        )
+    else:
+        top = None
+        lines.append(f"- **CoinGecko Tokenized-Stock Category Entry**: `Not listed in top-100 category`")
+
+    cons = analyze_cross_chain_quotes(sym, all_quotes) if all_quotes else None
+    if cons:
+        lines.append(
+            f"- **Multi-Chain Consensus Fair Value**: **${cons.consensus_price_usd:,.2f}** "
+            f"(across `{cons.independent_chain_count}` independent venues)"
+        )
+
+    # On-chain Solana Mainnet RPC Token-2022 Mint Verification
+    if not sol_pools and all_quotes:
+        sol_pools = [q for q in all_quotes if q.chain.lower() == "solana"]
+    primary_mint = next(iter(mint_map.values()), None) or CANONICAL_SOLANA_XSTOCK_MINTS.get(sym)
+    if primary_mint:
+        audit = inspect_solana_mint_onchain(primary_mint)
+        lines.extend(
+            [
+                "",
+                "### 1. Solana Mainnet On-Chain Mint Security (`getAccountInfo` JSON-RPC)",
+                f"- **SPL Mint Address**: `{audit.mint_address}`",
+                f"- **Owner Program**: `{audit.owner_program}` (`Token-2022 = {audit.is_token_2022}`)",
+                f"- **On-Chain Supply & Decimals**: `{audit.ui_supply:,.2f}` shares (`{audit.decimals}` decimals)",
+                f"- **Token-2022 Extensions**: `{', '.join(audit.extensions) if audit.extensions else 'None'}`",
+                f"- **Mint Security Verdict**: **{audit.verdict}** — {audit.explanation}",
+            ]
+        )
+
+    if sol_pools:
+        ref_px = (
+            cons.consensus_price_usd
+            if cons
+            else (top.price_usd if top else sol_pools[0].price_usd)
+        )
+        lines.extend(
+            [
+                "",
+                f"### 2. Solana DEX Execution & Slippage Check (`${trade_amount_usd:,.0f}` order)",
+                "| Solana DEX | Pair | Pool Price | vs CoinGecko/Consensus | Reserve TVL | 24h Vol | Est. Impact | Guard Verdict |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for p in sol_pools:
+            gap_pct = (p.price_usd - ref_px) / ref_px * 100.0
+            est_impact_pct = (trade_amount_usd / max(p.liquidity_usd, 1.0)) * 100.0
+            if (p.volume_24h_usd or 0.0) < 25.0 and p.liquidity_usd >= 50_000:
+                verdict = "BLOCK_FROZEN_POOL"
+            elif abs(gap_pct) >= 5.0:
+                verdict = "BLOCK_DISLOCATION_SQUEEZE"
+            elif abs(gap_pct) >= 1.5 or est_impact_pct >= 2.0:
+                verdict = "WARN_WIDE_SPREAD_OR_THIN"
+            else:
+                verdict = "ALLOW_SOLANA_SWAP"
+            lines.append(
+                f"| `{p.venue}` | `{p.pair_label}` | ${p.price_usd:,.2f} | `{gap_pct:+.2f}%` | "
+                f"${p.liquidity_usd:,.0f} | ${(p.volume_24h_usd or 0.0):,.0f} | "
+                f"`~{est_impact_pct:.2f}%` | **{verdict}** |"
+            )
+    else:
+        lines.append("\nNo Solana DEX pools >= $1,000 reserve found via CoinGecko Onchain search.")
+
+    return _with_attribution("\n".join(lines))
 
 
 @mcp.tool()
 def get_us_market_session() -> str:
     """Return current NYSE/Nasdaq trading session, Chainlink 37.7h weekend freeze status, and hook multiplier."""
     info = classify_us_equity_session()
-    return (
+    body = (
         f"## US Equity Market Session Clock\n\n"
         f"- **UTC Timestamp**: `{info.utc_iso}`\n"
         f"- **New York Time**: `{info.et_iso}`\n"
@@ -52,17 +159,18 @@ def get_us_market_session() -> str:
         f"- **TradFi Redemption Arbitrage Active**: `{info.tradfi_arb_open}`\n"
         f"- **Oracle Freeze Risk**: **{info.oracle_freeze_risk}**\n"
         f"- **Off-Hours Base Fee Multiplier**: `{info.hook_fee_multiplier:.2f}x`\n"
-        f"- **Risk Note**: {info.explanation}\n"
+        f"- **Risk Note**: {info.explanation}"
     )
+    return _with_attribution(body)
 
 
 @mcp.tool()
-def get_cross_chain_book(symbol: str = "TSLA") -> str:
-    """Compare a tokenized stock's price and liquidity across all chains (Robinhood, Base, Solana, Ethereum, BNB, Hyperliquid) to expose single-chain manipulation."""
+def get_cross_chain_book(symbol: str = "NVDA") -> str:
+    """Compare a tokenized stock's price and liquidity across CoinGecko, Solana, Robinhood Chain, Base, Ethereum, BNB, and Hyperliquid to expose single-chain manipulation."""
     sym = symbol.strip().upper()
     quotes = _get_or_fetch_quotes(sym)
     if not quotes:
-        return f"No multi-chain quotes found for `{sym}`. Run `refresh_live_snapshot` first."
+        return _with_attribution(f"No multi-chain quotes found for `{sym}`. Run `refresh_live_snapshot` first.")
 
     cons = analyze_cross_chain_quotes(sym, quotes, friday_close_usd=None)
     sess = classify_us_equity_session()
@@ -70,8 +178,8 @@ def get_cross_chain_book(symbol: str = "TSLA") -> str:
     lines = [
         f"## Cross-Chain Tokenized Equity Radar: `{cons.symbol}`",
         f"- **US Session**: `{sess.session_name}` (`{sess.oracle_freeze_risk}`)",
-        f"- **Multi-Chain Consensus Fair Price**: **${cons.consensus_price_usd:,.2f}** "
-        f"(across `{cons.independent_chain_count}` independent chains; `{cons.healthy_chain_count}` aligned)",
+        f"- **Multi-Chain & CoinGecko Consensus Fair Price**: **${cons.consensus_price_usd:,.2f}** "
+        f"(across `{cons.independent_chain_count}` independent sources; `{cons.healthy_chain_count}` aligned)",
         f"- **24/7 Perp Reference (`xyz:{cons.symbol}`)**: "
         + (f"`${cons.perp_reference_usd:,.2f}`" if cons.perp_reference_usd else "`N/A`"),
         f"- **Global Regime**: **{cons.global_regime}**",
@@ -86,7 +194,7 @@ def get_cross_chain_book(symbol: str = "TSLA") -> str:
     lines.extend(
         [
             "",
-            "| Chain | Venue | Pair | Price (USD) | vs Consensus | Liquidity (USD) | Status | AI Buy Guard |",
+            "| Source / Chain | Venue | Pair | Price (USD) | vs Consensus | Liquidity (USD) | Status | AI Buy Guard |",
             "| --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
     )
@@ -96,31 +204,31 @@ def get_cross_chain_book(symbol: str = "TSLA") -> str:
             f"| `{q.chain}` | `{q.venue}` | `{q.pair_label}` | ${q.price_usd:,.2f} | "
             f"`{d.dislocation_pct:+.2f}%` | ${q.liquidity_usd:,.0f} | **{d.status}** | `{d.agent_buy_action}` |"
         )
-    return "\n".join(lines)
+    return _with_attribution("\n".join(lines))
 
 
 @mcp.tool()
 def check_equity_trade_safety(
     symbol: str,
-    target_chain: str,
+    target_chain: str = "solana",
     side: str = "BUY",
     amount_usd: float = 10_000.0,
 ) -> str:
-    """Pre-trade guardrail for AI agents: checks if a stock token on `target_chain` is being corner-pumped or depleted, blocks toxic execution, and suggests the optimal fair chain."""
+    """Pre-trade guardrail for AI agents: checks if a stock token on `target_chain` (default `solana`) deviates from CoinGecko & cross-chain consensus, blocks toxic execution, and suggests the optimal fair venue."""
     sym = symbol.strip().upper()
     ch = target_chain.strip().lower()
     side_up = side.strip().upper()
     quotes = _get_or_fetch_quotes(sym)
     if not quotes:
-        return f"No quotes available for `{sym}`."
+        return _with_attribution(f"No quotes available for `{sym}`.")
 
     cons = analyze_cross_chain_quotes(sym, quotes)
     chain_diags = [d for d in cons.diagnoses if d.quote.chain.lower() == ch]
     if not chain_diags:
         avail = sorted({d.quote.chain for d in cons.diagnoses})
-        return (
+        return _with_attribution(
             f"Chain `{ch}` has no tracked `{sym}` pool >= $2k TVL. "
-            f"Available chains: `{', '.join(avail)}`. Consensus price: **${cons.consensus_price_usd:,.2f}**."
+            f"Available sources: `{', '.join(avail)}`. Consensus price: **${cons.consensus_price_usd:,.2f}**."
         )
 
     primary = chain_diags[0]
@@ -137,7 +245,7 @@ def check_equity_trade_safety(
         f"## AI Agent Pre-Trade Safety Gate: `{side_up}` ${amount_usd:,.0f} `{sym}` on `{ch}`",
         f"- **Decision**: **{action}**",
         f"- **Venue Status**: `{primary.status}` (`{primary.quote.venue}` `{primary.quote.pair_label}`)",
-        f"- **Target Chain Price**: `${primary.quote.price_usd:,.2f}` vs **Consensus `${cons.consensus_price_usd:,.2f}`** (`{primary.dislocation_pct:+.2f}%`)",
+        f"- **Target Venue Price**: `${primary.quote.price_usd:,.2f}` vs **Consensus `${cons.consensus_price_usd:,.2f}`** (`{primary.dislocation_pct:+.2f}%`)",
         f"- **Target Pool Liquidity**: `${primary.quote.liquidity_usd:,.0f}`",
         f"- **Estimated Dislocation Overpayment / Haircut Avoided**: **${est_loss_usd:,.2f}**",
     ]
@@ -147,23 +255,23 @@ def check_equity_trade_safety(
             f"at **${reroute.price_usd:,.2f}** (`${reroute.liquidity_usd:,.0f}` TVL)"
         )
     lines.append(f"- **Explanation**: {primary.reason}")
-    return "\n".join(lines)
+    return _with_attribution("\n".join(lines))
 
 
 @mcp.tool()
 def recommend_pool_and_lending_defense(
     symbol: str,
-    target_chain: str,
+    target_chain: str = "solana",
     current_hour_volume_usd: float = 85_000.0,
     weekday_baseline_volume_usd: float = 20_000.0,
 ) -> str:
-    """Signal 2 (Defensive Guardrail — Zero Naked Shorting): computes exact Uniswap v4 VolumeFeeHook dynamic-fee surge parameters and Morpho/lending collateral circuit-breaker actions."""
+    """Signal 2 (Defensive Guardrail — Zero Naked Shorting): computes dynamic-fee surge parameters and lending collateral circuit-breaker actions."""
     sym = symbol.strip().upper()
     ch = target_chain.strip().lower()
     sess = classify_us_equity_session()
     quotes = _get_or_fetch_quotes(sym)
     if not quotes:
-        return f"No quotes available for `{sym}`."
+        return _with_attribution(f"No quotes available for `{sym}`.")
 
     cons = analyze_cross_chain_quotes(sym, quotes)
     chain_diags = [d for d in cons.diagnoses if d.quote.chain.lower() == ch]
@@ -189,7 +297,8 @@ def recommend_pool_and_lending_defense(
         "consensus_price_usd": cons.consensus_price_usd,
         "spot_price_usd": diag.quote.price_usd,
         "dislocation_pct": diag.dislocation_pct,
-        "uniswap_v4_volume_fee_hook": {
+        "attribution": COINGECKO_ATTRIBUTION,
+        "dynamic_lp_fee_defense": {
             "contract": "VolumeFeeHook.sol",
             "session_enum": int(sess.session),
             "session_name": sess.session_name,
@@ -211,12 +320,12 @@ def recommend_pool_and_lending_defense(
             ),
         },
     }
-    return "```json\n" + json.dumps(payload, indent=2) + "\n```"
+    return _with_attribution("```json\n" + json.dumps(payload, indent=2) + "\n```")
 
 
 @mcp.tool()
-def scan_weekend_dislocations(min_dislocation_pct: float = 2.0) -> str:
-    """Scan the local DuckDB snapshot for all cross-chain tokenized equity pools exceeding `min_dislocation_pct`."""
+def scan_weekend_dislocations(min_dislocation_pct: float = 1.5) -> str:
+    """Scan the local DuckDB snapshot for all cross-chain tokenized equity pools exceeding `min_dislocation_pct` vs CoinGecko & multi-chain consensus."""
     snap = latest_snapshot_id()
     if not snap:
         ingest_live_snapshot()
@@ -233,7 +342,9 @@ def scan_weekend_dislocations(min_dislocation_pct: float = 2.0) -> str:
         (snap, float(min_dislocation_pct)),
     )
     if not rows:
-        return f"Snapshot `{snap}`: No venues exceed `±{min_dislocation_pct:.2f}%` vs cross-chain consensus."
+        return _with_attribution(
+            f"Snapshot `{snap}`: No venues exceed `±{min_dislocation_pct:.2f}%` vs CoinGecko/cross-chain consensus."
+        )
 
     lines = [
         f"## Cross-Chain Dislocation & Manipulation Alerts (Snapshot `{snap}`)",
@@ -248,12 +359,12 @@ def scan_weekend_dislocations(min_dislocation_pct: float = 2.0) -> str:
             f"**{r['dislocation_pct']:+.2f}%** | ${r['liquidity_usd']:,.0f} | "
             f"`{r['status']}` | `{r['recommended_hook_fee_bps']:.0f} bps` |"
         )
-    return "\n".join(lines)
+    return _with_attribution("\n".join(lines))
 
 
 @mcp.tool()
 def simulate_squeeze_backtest(scenario: str = "hims_weekend_squeeze") -> str:
-    """Run causal (<1e-15 zero-lookahead) backtest of the Robinhood Chain HIMS $28->$132 weekend squeeze or global macro control scenario."""
+    """Run causal (<1e-15 zero-lookahead) backtest of the HIMS $28->$132 weekend squeeze or global macro control scenario."""
     rep = run_squeeze_backtest(scenario)
     lines = [
         f"## Adversarial Weekend Squeeze Backtest: `{rep.scenario}`",
@@ -275,39 +386,45 @@ def simulate_squeeze_backtest(scenario: str = "hims_weekend_squeeze") -> str:
             f"`{s.dislocation_pct:+.1f}%` | `{s.fixed_fee_bps:.0f} bps` | **{s.equity_guard_fee_bps:.0f} bps** | "
             f"${s.naive_agent_overpay_usd:,.2f} | **${s.guarded_agent_overpay_usd:,.2f}** |"
         )
-    return "\n".join(lines)
+    return _with_attribution("\n".join(lines))
 
 
 @mcp.tool()
 def refresh_live_snapshot() -> str:
-    """Pull fresh live quotes across Hyperliquid 24/7 perps and multi-chain DEX pools into local DuckDB."""
+    """Pull fresh live quotes across CoinGecko API, Solana DEX pools, Hyperliquid 24/7 perps, and EVM DEX pools into local DuckDB."""
     summary = ingest_live_snapshot(DEFAULT_SYMBOLS)
-    return "```json\n" + json.dumps(summary, indent=2) + "\n```"
+    summary["attribution"] = COINGECKO_ATTRIBUTION
+    return _with_attribution("```json\n" + json.dumps(summary, indent=2) + "\n```")
 
 
 def run_cli_demo() -> None:
-    print("=== [1/4] Pulling Live Multi-Chain Tokenized Equity Snapshot into DuckDB ===")
+    print("=== [1/5] Pulling Live CoinGecko + Solana + Multi-Chain Snapshot into DuckDB ===")
     summary = ingest_live_snapshot(DEFAULT_SYMBOLS)
+    summary["attribution"] = COINGECKO_ATTRIBUTION
     print(json.dumps(summary, indent=2))
-    print("\n=== [2/4] US Market Session & Oracle Freeze Clock ===")
+    print("\n=== [2/5] Solana Token-2022 On-Chain Mint & CoinGecko Parity Audit (NVDAx) ===")
+    print(audit_solana_tokenized_stock("NVDA", 5_000.0))
+    print("\n=== [3/5] US Market Session & 37.7h Oracle Freeze Clock ===")
     print(get_us_market_session())
-    print("\n=== [3/4] Live Cross-Chain Dislocation Alerts (>= 1.5%) ===")
+    print("\n=== [4/5] Live Cross-Chain Dislocation & Fake-TVL Traps (>= 1.5%) ===")
     print(scan_weekend_dislocations(1.5))
-    print("\n=== [4/4] Historical HIMS ($28 -> $132) Weekend Squeeze Protection Backtest ===")
+    print("\n=== [5/5] Historical HIMS ($28 -> $132) Weekend Squeeze Protection Backtest ===")
     print(simulate_squeeze_backtest("hims_weekend_squeeze"))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="EquityGuard MCP: Cross-chain tokenized equity guardrail")
+    parser = argparse.ArgumentParser(description="EquityGuard MCP: CoinGecko + Solana tokenized equity guardrail")
     parser.add_argument("--streamable-http", action="store_true", help="Run MCP server over Streamable HTTP")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP bind host")
     parser.add_argument("--port", type=int, default=8088, help="HTTP bind port")
-    parser.add_argument("--ingest", action="store_true", help="Ingest live multi-chain snapshot to DuckDB and exit")
-    parser.add_argument("--demo", action="store_true", help="Run full live multi-chain + backtest demo for terminal/video")
+    parser.add_argument("--ingest", action="store_true", help="Ingest live CoinGecko + multi-chain snapshot and exit")
+    parser.add_argument("--demo", action="store_true", help="Run full live CoinGecko + Solana + backtest demo")
 
     args = parser.parse_args()
     if args.ingest:
-        print(json.dumps(ingest_live_snapshot(DEFAULT_SYMBOLS), indent=2))
+        res = ingest_live_snapshot(DEFAULT_SYMBOLS)
+        res["attribution"] = COINGECKO_ATTRIBUTION
+        print(json.dumps(res, indent=2))
         return
     if args.demo:
         run_cli_demo()
