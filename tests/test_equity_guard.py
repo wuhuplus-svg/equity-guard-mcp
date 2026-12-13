@@ -6,6 +6,11 @@ import datetime as dt
 import time
 from pathlib import Path
 
+from equity_guard_mcp.coingecko_solana import (
+    COINGECKO_ATTRIBUTION,
+    _cg_base_and_headers,
+)
+from equity_guard_mcp.server import simulate_squeeze_backtest
 from equity_guard_mcp.db import load_latest_quotes_for_symbol, query_rows, write_snapshot
 from equity_guard_mcp.detector import (
     VenueQuote,
@@ -157,4 +162,25 @@ def test_fake_tvl_zero_volume_honeypot_blocked_from_reroute() -> None:
     assert trap_diag.agent_buy_action == "BLOCK_HONEYPOT_OR_FROZEN_POOL"
     assert cons.best_buy_venue is not None
     assert cons.best_buy_venue.pool_address != "eth:trap"
+
+
+def test_coingecko_headers_and_attribution(monkeypatch) -> None:
+    monkeypatch.delenv("COINGECKO_API_KEY", raising=False)
+    v3_base, onchain_base, headers = _cg_base_and_headers()
+    assert v3_base == "https://api.coingecko.com/api/v3"
+    assert "geckoterminal.com" in onchain_base
+    assert "x-cg-pro-api-key" not in headers
+
+    monkeypatch.setenv("COINGECKO_API_KEY", "test_analyst_key")
+    monkeypatch.setenv("COINGECKO_KEY_TIER", "pro")
+    v3_pro, onchain_pro, pro_headers = _cg_base_and_headers()
+    assert v3_pro == "https://pro-api.coingecko.com/api/v3"
+    assert onchain_pro == "https://pro-api.coingecko.com/api/v3/onchain"
+    assert pro_headers["x-cg-pro-api-key"] == "test_analyst_key"
+    assert "CoinGecko API" in COINGECKO_ATTRIBUTION
+
+    md = simulate_squeeze_backtest("hims_weekend_squeeze")
+    assert "CoinGecko API" in md
+    assert "$14,274.39" in md
+
 
