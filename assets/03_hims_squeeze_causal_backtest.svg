@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360">
+  <rect width="960" height="360" rx="14" fill="#0b0f19"/>
+  <rect x="1" y="1" width="958" height="358" rx="13" fill="none" stroke="#263248" stroke-width="2"/>
+  <circle cx="28" cy="24" r="6" fill="#f87171"/>
+  <circle cx="48" cy="24" r="6" fill="#fbbf24"/>
+  <circle cx="68" cy="24" r="6" fill="#34d399"/>
+  <text x="92" y="29" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="13">Adversarial Backtest · Tool: simulate_squeeze_backtest("hims_weekend_squeeze")</text>
+  <line x1="0" y1="46" x2="960" y2="46" stroke="#1e293b" stroke-width="1.5"/>
+
+  <text x="28" y="78" fill="#fbbf24" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="bold">Historical HIMS Weekend Corner Squeeze ($28.00 → $132.00 / +371% over 37.7h Freeze)</text>
+
+  <rect x="28" y="96" width="286" height="74" rx="8" fill="#111827" stroke="#34d399"/>
+  <text x="44" y="120" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="11">AI BUYER OVERPAYMENT SAVED</text>
+  <text x="44" y="150" fill="#34d399" font-family="Menlo, Monaco, monospace" font-size="22" font-weight="bold">$14,274.39</text>
+
+  <rect x="336" y="96" width="286" height="74" rx="8" fill="#111827" stroke="#60a5fa"/>
+  <text x="352" y="120" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="11">LP SURGE FEE TAXED FROM PUMP</text>
+  <text x="352" y="150" fill="#60a5fa" font-family="Menlo, Monaco, monospace" font-size="22" font-weight="bold">$28,382.35</text>
+
+  <rect x="644" y="96" width="288" height="74" rx="8" fill="#111827" stroke="#c084fc"/>
+  <text x="660" y="120" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="11">UNBACKED LENDING DEBT BLOCKED</text>
+  <text x="660" y="150" fill="#c084fc" font-family="Menlo, Monaco, monospace" font-size="22" font-weight="bold">$778,125.00</text>
+
+  <text x="28" y="200" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="12">WINDOW                                 CORNERED SPOT   SOLANA/CG FAIR   HOOK FEE    NAIVE LOSS    GUARDED LOSS</text>
+  <text x="28" y="224" fill="#cbd5e1" font-family="Menlo, Monaco, monospace" font-size="12">0 · Fri 15:30 ET (NYSE RTH Close)         $28.02          $28.00         27 bps         $7.14         $7.14</text>
+  <text x="28" y="246" fill="#fde68a" font-family="Menlo, Monaco, monospace" font-size="12">1 · Sat 04:00 ET (Float Corner +14%)      $32.10          $28.12       1000 bps     $1,239.88         $0.00</text>
+  <text x="28" y="268" fill="#fca5a5" font-family="Menlo, Monaco, monospace" font-size="12">2 · Sat 16:00 ET (Momentum Bait +107%)    $58.40          $28.18       1000 bps     $5,174.66         $0.00</text>
+  <text x="28" y="290" fill="#f87171" font-family="Menlo, Monaco, monospace" font-size="12">3 · Sun 06:00 ET (Peak Squeeze +367%)    $132.00          $28.25       1000 bps     $7,859.85         $0.00</text>
+  <text x="28" y="312" fill="#cbd5e1" font-family="Menlo, Monaco, monospace" font-size="12">4 · Mon 09:35 ET (NYSE Reopens)           $28.30          $28.27         98 bps        $10.60        $10.60</text>
+
+  <text x="28" y="342" fill="#64748b" font-family="Menlo, Monaco, monospace" font-size="11">Prefix-Truncation Zero-Lookahead Verification: max_abs_diff = 0.00e+00 (&lt; 1e-15) · Data powered by CoinGecko API</text>
+</svg>

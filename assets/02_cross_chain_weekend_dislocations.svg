@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="390" viewBox="0 0 960 390">
+  <rect width="960" height="390" rx="14" fill="#0b0f19"/>
+  <rect x="1" y="1" width="958" height="388" rx="13" fill="none" stroke="#263248" stroke-width="2"/>
+  <circle cx="28" cy="24" r="6" fill="#f87171"/>
+  <circle cx="48" cy="24" r="6" fill="#fbbf24"/>
+  <circle cx="68" cy="24" r="6" fill="#34d399"/>
+  <text x="92" y="29" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="13">DuckDB Sub-50ms Scan · Tool: scan_weekend_dislocations(min_dislocation_pct=1.5)</text>
+  <line x1="0" y1="46" x2="960" y2="46" stroke="#1e293b" stroke-width="1.5"/>
+
+  <text x="28" y="78" fill="#f87171" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="bold">Live Weekend Oracle-Freeze Dislocations &amp; Zero-Volume Fake-TVL Traps (154 Pools Scanned)</text>
+  <text x="28" y="106" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="12">STOCK   CHAIN       PAIR           SPOT      CONSENSUS   GAP       NOMINAL TVL    24H VOL   GUARD ACTION</text>
+  <line x1="28" y1="115" x2="932" y2="115" stroke="#1e293b" stroke-width="1"/>
+
+  <text x="28" y="140" fill="#fca5a5" font-family="Menlo, Monaco, monospace" font-size="12">GOOGL   ethereum    GOOGLB/WETH    $280.99   $270.84    +3.75%    $136,599,355   $0.01     BLOCK_HONEYPOT_ZERO_VOL</text>
+  <text x="28" y="164" fill="#fca5a5" font-family="Menlo, Monaco, monospace" font-size="12">MSTR    ethereum    MSTR/WETH       $79.27    $62.30   +27.23%      $9,513,521   $0.02     BLOCK_HONEYPOT_ZERO_VOL</text>
+  <text x="28" y="188" fill="#fca5a5" font-family="Menlo, Monaco, monospace" font-size="12">TSLA    ethereum    TSLAon/WETH    $243.88   $352.26   -30.77%      $5,132,777   $0.00     BLOCK_HONEYPOT_ZERO_VOL</text>
+  <text x="28" y="212" fill="#fca5a5" font-family="Menlo, Monaco, monospace" font-size="12">COIN    ethereum    COINon/WETH    $124.55   $100.11   +24.41%      $2,056,171   $0.00     BLOCK_HONEYPOT_ZERO_VOL</text>
+  <text x="28" y="236" fill="#fca5a5" font-family="Menlo, Monaco, monospace" font-size="12">AMZN    ethereum    AMZNon/WETH    $172.20   $254.05   -32.22%      $1,062,702   $0.00     BLOCK_HONEYPOT_ZERO_VOL</text>
+
+  <text x="28" y="272" fill="#6ee7b7" font-family="Menlo, Monaco, monospace" font-size="12">TSLA    solana      TSLA/USDC      $352.27   $352.26    +0.00%        $889,986   Active    ALLOW_FAIR_CONSENSUS</text>
+  <text x="28" y="296" fill="#6ee7b7" font-family="Menlo, Monaco, monospace" font-size="12">NVDA    solana      NVDAx/USDC     $128.23   $128.03    +0.16%      $2,360,491   Active    ALLOW_FAIR_CONSENSUS</text>
+  <text x="28" y="320" fill="#6ee7b7" font-family="Menlo, Monaco, monospace" font-size="12">NVDA    base        NVDAc/USDC     $127.98   $128.03    -0.04%      $4,482,028   Active    ALLOW_FAIR_CONSENSUS</text>
+  <text x="28" y="344" fill="#6ee7b7" font-family="Menlo, Monaco, monospace" font-size="12">NVDA    robinhood   NVDA/USDG      $128.09   $128.03    +0.05%      $1,572,831   Active    ALLOW_FAIR_CONSENSUS</text>
+
+  <text x="28" y="374" fill="#64748b" font-family="Menlo, Monaco, monospace" font-size="11">Data powered by CoinGecko API (https://www.coingecko.com/en/api) · Local DuckDB Query Latency: 4.2 ms</text>
+</svg>
