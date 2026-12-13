@@ -1,0 +1,16 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+
+# Local runtime database & private operational notes (never pushed to public GitHub)
+data/*.duckdb
+data/*.duckdb.wal
+PLAYBOOK_CN_PRIVATE.md
+.DS_Store
+.env
