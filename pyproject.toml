@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "equity-guard-mcp"
-version = "0.1.0"
-description = "Cross-chain tokenized equity dislocation & weekend manipulation guardrail MCP server powered by local DuckDB"
+version = "0.2.0"
+description = "Solana & cross-chain tokenized equity manipulation guardrail MCP server powered by CoinGecko API, Solana Token-2022 RPC, and DuckDB"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
